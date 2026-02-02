@@ -12,6 +12,8 @@ pub struct Contract {
     #[serde(default)]
     pub required_files: Vec<RequiredFile>,
     #[serde(default)]
+    pub protected_files: Vec<ProtectedFile>,
+    #[serde(default)]
     pub metadata: Option<serde_yaml::Value>,
 }
 
@@ -19,6 +21,7 @@ impl Contract {
     pub fn merge_profile(&self, profile: Contract) -> Contract {
         let mut merged = self.clone();
         merged.required_files.extend(profile.required_files);
+        merged.protected_files.extend(profile.protected_files);
         if profile.branch_protection.is_some() {
             merged.branch_protection = profile.branch_protection;
         }
@@ -131,6 +134,16 @@ pub struct RequiredFile {
     pub severity: Severity,
     #[serde(default)]
     pub case_insensitive: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ProtectedFile {
+    pub path: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub severity: Severity,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Default)]

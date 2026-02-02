@@ -4,6 +4,7 @@ mod contract;
 mod diff;
 mod init;
 mod loader;
+mod protected_files;
 mod required_files;
 mod schema;
 mod validation;
@@ -14,12 +15,13 @@ pub use crate::branch_protection::{
 };
 pub use crate::config::{load_config_file, resolve_cli_config, CliConfig, ConfigFile};
 pub use crate::contract::{
-    BranchProtection, BranchProtectionRules, Contract, RequiredFile, RequiredPullRequestReviews,
-    RequiredStatusChecks, Severity, StatusCheck,
+    BranchProtection, BranchProtectionRules, Contract, ProtectedFile, RequiredFile,
+    RequiredPullRequestReviews, RequiredStatusChecks, Severity, StatusCheck,
 };
-pub use crate::diff::{diff_required_files, DiffEntry, DiffReport};
+pub use crate::diff::{diff_protected_files, diff_required_files, DiffEntry, DiffReport};
 pub use crate::init::{init_contract_files, InitOptions, InitOutcome};
 pub use crate::loader::{load_contract, LoadOptions, LoadedContract};
+pub use crate::protected_files::{check_protected_files, ProtectedFileCheck, ProtectedFilesReport};
 pub use crate::required_files::{
     check_required_files, RequiredFileCheck, RequiredFilesReport, Summary,
 };

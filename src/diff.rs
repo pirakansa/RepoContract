@@ -1,3 +1,4 @@
+use crate::protected_files::ProtectedFileCheck;
 use crate::required_files::{RequiredFileCheck, Summary};
 use crate::Severity;
 
@@ -48,6 +49,45 @@ pub fn diff_required_files(checks: &[RequiredFileCheck]) -> DiffReport {
             target: None,
             expected: None,
             actual: None,
+            missing: None,
+            extra: None,
+        });
+    }
+
+    DiffReport {
+        diffs,
+        summary: Some(summary),
+    }
+}
+
+pub fn diff_protected_files(checks: &[ProtectedFileCheck]) -> DiffReport {
+    let mut diffs = Vec::new();
+    let mut summary = Summary::default();
+    for check in checks {
+        if check.matches {
+            continue;
+        }
+        match check.severity {
+            Severity::Error => summary.error += 1,
+            Severity::Warning => summary.warning += 1,
+            Severity::Info => summary.info += 1,
+        }
+        let diff_type = if check.actual_sha256.is_some() {
+            "hash_mismatch"
+        } else {
+            "missing_file"
+        };
+        diffs.push(DiffEntry {
+            rule: "protected_files".to_string(),
+            path: check.path.clone(),
+            diff_type: diff_type.to_string(),
+            severity: Some(check.severity),
+            target: None,
+            expected: Some(serde_json::Value::String(check.expected_sha256.clone())),
+            actual: check
+                .actual_sha256
+                .as_ref()
+                .map(|value| serde_json::Value::String(value.clone())),
             missing: None,
             extra: None,
         });

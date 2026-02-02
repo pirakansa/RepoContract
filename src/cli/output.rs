@@ -1,4 +1,7 @@
-use repo_contract::{BranchProtectionReport, DiffEntry, DiffReport, RequiredFilesReport, Summary};
+use repo_contract::{
+    BranchProtectionReport, DiffEntry, DiffReport, ProtectedFilesReport, RequiredFilesReport,
+    Summary,
+};
 
 pub(super) fn print_validate_human(reports: &[repo_contract::ValidationReport]) {
     let mut errors = 0;
@@ -30,6 +33,7 @@ pub(super) fn print_validate_json(
 pub(super) fn print_check_human(
     branch_reports: &[BranchProtectionReport],
     report: Option<&RequiredFilesReport>,
+    protected_report: Option<&ProtectedFilesReport>,
     summary: &Summary,
 ) {
     for report in branch_reports {
@@ -71,6 +75,27 @@ pub(super) fn print_check_human(
             println!("  {icon} {}: {message}", check.path);
         }
     }
+    if let Some(report) = protected_report {
+        println!("Protected Files");
+        for check in &report.checks {
+            let (icon, message) = if check.matches {
+                ("✓", "Hash matched")
+            } else if check.actual_sha256.is_none() {
+                match check.severity {
+                    repo_contract::Severity::Error => ("✗", "Not found (error)"),
+                    repo_contract::Severity::Warning => ("⚠", "Not found (warning)"),
+                    repo_contract::Severity::Info => ("ℹ", "Not found (info)"),
+                }
+            } else {
+                match check.severity {
+                    repo_contract::Severity::Error => ("✗", "Hash mismatch (error)"),
+                    repo_contract::Severity::Warning => ("⚠", "Hash mismatch (warning)"),
+                    repo_contract::Severity::Info => ("ℹ", "Hash mismatch (info)"),
+                }
+            };
+            println!("  {icon} {}: {message}", check.path);
+        }
+    }
     println!(
         "Summary: {} error, {} warning, {} info",
         summary.error, summary.warning, summary.info
@@ -80,6 +105,7 @@ pub(super) fn print_check_human(
 pub(super) fn print_check_json(
     branch_reports: &[BranchProtectionReport],
     report: Option<&RequiredFilesReport>,
+    protected_report: Option<&ProtectedFilesReport>,
     summary: &Summary,
     valid: bool,
 ) -> anyhow::Result<()> {
@@ -94,6 +120,12 @@ pub(super) fn print_check_json(
     if let Some(report) = report {
         results.push(serde_json::json!({
             "rule": "required_files",
+            "checks": report.checks,
+        }));
+    }
+    if let Some(report) = protected_report {
+        results.push(serde_json::json!({
+            "rule": "protected_files",
             "checks": report.checks,
         }));
     }
@@ -114,6 +146,7 @@ pub(super) fn print_diff_human(report: Option<&DiffReport>) {
         }
         let mut branch_groups: Vec<(String, Vec<&DiffEntry>)> = Vec::new();
         let mut required_diffs = Vec::new();
+        let mut protected_diffs = Vec::new();
         for diff in &report.diffs {
             if diff.rule == "branch_protection" {
                 let target = diff.target.clone().unwrap_or_else(|| "unknown".to_string());
@@ -125,6 +158,8 @@ pub(super) fn print_diff_human(report: Option<&DiffReport>) {
                 }
             } else if diff.rule == "required_files" {
                 required_diffs.push(diff);
+            } else if diff.rule == "protected_files" {
+                protected_diffs.push(diff);
             }
         }
 
@@ -160,6 +195,17 @@ pub(super) fn print_diff_human(report: Option<&DiffReport>) {
             for diff in required_diffs {
                 let severity = diff.severity.map(|value| value.as_str()).unwrap_or("error");
                 println!("  + {} (missing, severity: {severity})", diff.path);
+            }
+        }
+        if !protected_diffs.is_empty() {
+            println!("Protected Files:");
+            for diff in protected_diffs {
+                let severity = diff.severity.map(|value| value.as_str()).unwrap_or("error");
+                if diff.diff_type == "missing_file" {
+                    println!("  + {} (missing, severity: {severity})", diff.path);
+                } else {
+                    println!("  ~ {} (hash mismatch, severity: {severity})", diff.path);
+                }
             }
         }
     } else {

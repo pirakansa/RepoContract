@@ -107,4 +107,5 @@ pub(crate) enum DiffFormat {
 pub(crate) enum Rule {
     RequiredFiles,
     BranchProtection,
+    ProtectedFiles,
 }

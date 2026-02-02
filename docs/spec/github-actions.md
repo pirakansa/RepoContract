@@ -32,8 +32,9 @@ Repo Contract は GitHub Actions と連携して、以下を実現します：
 ┌─────────────────────────┐   ┌─────────────────────────────────┐
 │  CI Failed              │   │  2. repo-contract check          │
 │  - PR コメント投稿      │   │     - required_files 検証        │
-│  - ラベル付与           │   │     - branch_protection 検証     │
-│    contract:invalid     │   └─────────────────────────────────┘
+│  - ラベル付与           │   │     - protected_files 検証       │
+│    contract:invalid     │   │     - branch_protection 検証     │
+│                         │   └─────────────────────────────────┘
 └─────────────────────────┘                   │
                               ┌───────────────┴───────────────┐
                               │ 違反あり                      │ 違反なし

@@ -47,6 +47,14 @@
       "description": "List of files that must exist in the repository"
     },
 
+    "protected_files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ProtectedFile"
+      },
+      "description": "List of files that must not change (hash-locked)"
+    },
+
     "metadata": {
       "$ref": "#/definitions/Metadata"
     }
@@ -237,6 +245,35 @@
           "type": "boolean",
           "default": false,
           "description": "Perform case-insensitive matching"
+        }
+      }
+    },
+
+    "ProtectedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A file whose content must match the expected sha256 hash",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path to protect (no glob expansion)",
+          "examples": ["SECURITY.md", "docs/policy.md"]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[A-Fa-f0-9]{64}$",
+          "description": "Expected SHA-256 hash for the file content"
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of why the file is protected"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["error", "warning", "info"],
+          "default": "error",
+          "description": "Severity level when file is missing or modified"
         }
       }
     },
