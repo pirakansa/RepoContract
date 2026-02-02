@@ -52,6 +52,9 @@ branch_protection:             # ブランチ保護ルール
 required_files:                # 必須ファイル定義
   # ...
 
+protected_files:               # 変更禁止ファイル定義
+  # ...
+
 metadata:                      # メタデータ（オプション）
   # ...
 ```
@@ -65,6 +68,7 @@ metadata:                      # メタデータ（オプション）
 | `profile` | string | No | 読み込む言語Profile名 |
 | `branch_protection` | object | No | ブランチ保護ルール |
 | `required_files` | array | No | 必須ファイル定義 |
+| `protected_files` | array | No | 変更禁止ファイル定義 |
 | `metadata` | object | No | リポジトリメタデータ |
 
 ---
@@ -204,11 +208,41 @@ required_files:
 
 ---
 
-## 5. metadata
+## 5. protected_files
+
+指定したファイルの内容が変更されていないことを SHA-256 で検証します。
+
+### 5.1 構造
+
+```yaml
+protected_files:
+  - path: "SECURITY.md"
+    sha256: "9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a"
+    description: "セキュリティポリシーは変更禁止"
+    severity: "error"
+```
+
+### 5.2 フィールド定義
+
+| フィールド | 型 | 必須 | デフォルト | 説明 |
+|------------|------|------|------------|------|
+| `path` | string | **Yes** | - | 対象ファイルパス（glob非対応） |
+| `sha256` | string | **Yes** | - | 期待する SHA-256 ハッシュ（64桁16進） |
+| `description` | string | No | - | 人間可読な説明 |
+| `severity` | string | No | `"error"` | 変更/欠損時の重大度 |
+
+### 5.3 注意事項
+
+- ファイルが存在しない場合も違反扱い
+- ハッシュ不一致は「変更あり」として検出
+
+---
+
+## 6. metadata
 
 リポジトリのメタ情報を定義します（ドキュメント目的）。
 
-### 5.1 構造
+### 6.1 構造
 
 ```yaml
 metadata:
@@ -220,7 +254,7 @@ metadata:
   last_updated: "2026-01-08"
 ```
 
-### 5.2 フィールド定義
+### 6.2 フィールド定義
 
 | フィールド | 型 | 説明 |
 |------------|------|------|
@@ -231,9 +265,9 @@ metadata:
 
 ---
 
-## 6. Profile システム
+## 7. Profile システム
 
-### 6.1 概要
+### 7.1 概要
 
 Profile は言語・フレームワーク固有のルールを分離するための仕組みです。
 
@@ -243,17 +277,17 @@ version: "1.0"
 profile: "rust"  # → contract.rust.yml を読み込む
 ```
 
-### 6.2 Profile 読み込み
+### 7.2 Profile 読み込み
 
 1. `profile: "<name>"` が指定された場合、`contract.<name>.yml` を検索
 2. 見つかった場合、Core設定とマージ
 3. 見つからない場合、**警告を出力して続行**（エラーにしない）
 
-### 6.3 マージ戦略
+### 7.3 マージ戦略
 
 | データ型 | 戦略 | 例 |
 |----------|------|-----|
-| **配列** | 結合（append） | `required_files` は Core + Profile の両方を適用 |
+| **配列** | 結合（append） | `required_files` / `protected_files` は Core + Profile の両方を適用 |
 | **オブジェクト** | Profile優先で上書き | `branch_protection.rules` は Profile が優先 |
 | **スカラー** | Profile優先 | `version` は常に Core の値を使用（例外） |
 
@@ -298,7 +332,7 @@ branch_protection:
         - context: "rust-ci"
 ```
 
-### 6.4 Profile ファイル構造
+### 7.4 Profile ファイル構造
 
 ```yaml
 # contract.rust.yml
@@ -316,9 +350,9 @@ branch_protection:
 
 ---
 
-## 7. 検証ルール
+## 8. 検証ルール
 
-### 7.1 構文検証（validate）
+### 8.1 構文検証（validate）
 
 JSON Schema に基づく検証：
 
@@ -327,7 +361,7 @@ JSON Schema に基づく検証：
 - enum値の検証（severity等）
 - パターンマッチ（version形式等）
 
-### 7.2 状態検証（check）
+### 8.2 状態検証（check）
 
 リポジトリの実際の状態との照合：
 
@@ -335,8 +369,9 @@ JSON Schema に基づく検証：
 |------|----------|
 | `branch_protection` | GitHub API経由でブランチ保護設定を取得・比較 |
 | `required_files` | ファイルシステムまたはGitHub API経由で存在確認 |
+| `protected_files` | ファイル内容の SHA-256 を検証 |
 
-### 7.3 検証結果
+### 8.3 検証結果
 
 ```json
 {
@@ -365,7 +400,7 @@ JSON Schema に基づく検証：
 
 ---
 
-## 8. スキーマ
+## 9. スキーマ
 
 JSON Schema は以下のURLで公開されます：
 
@@ -383,15 +418,15 @@ version: "1.0"
 
 ---
 
-## 9. バージョニング
+## 10. バージョニング
 
-### 9.1 仕様バージョン
+### 10.1 仕様バージョン
 
 - `version: "1.0"` - 現行バージョン（MVP）
 - 破壊的変更時はメジャーバージョンを上げる（`"2.0"`）
 - 後方互換な追加はマイナーバージョンを上げる（`"1.1"`）
 
-### 9.2 スキーマバージョン
+### 10.2 スキーマバージョン
 
 スキーマURLにはバージョンを含める：
 
@@ -400,7 +435,7 @@ version: "1.0"
 
 ---
 
-## 10. 将来拡張（Phase 2以降）
+## 11. 将来拡張（Phase 2以降）
 
 以下の機能はMVP後に追加予定：
 

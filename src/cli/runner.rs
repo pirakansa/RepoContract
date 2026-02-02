@@ -8,13 +8,13 @@ use super::output::{
 };
 use super::util::{
     add_summary, branch_protection_reports, profile_path_for, report_profile_name,
-    resolve_config_path, resolve_strict, summarize_required_files,
+    resolve_config_path, resolve_strict, summarize_protected_files, summarize_required_files,
 };
 use anyhow::Context;
 use repo_contract::{
-    check_required_files, diff_branch_protection, diff_required_files, init_contract_files,
-    load_config_file, load_contract, resolve_cli_config, schema_json, validate_contract_file,
-    CliConfig, ContractError, LoadOptions,
+    check_protected_files, check_required_files, diff_branch_protection, diff_protected_files,
+    diff_required_files, init_contract_files, load_config_file, load_contract, resolve_cli_config,
+    schema_json, validate_contract_file, CliConfig, ContractError, LoadOptions,
 };
 use std::path::{Path, PathBuf};
 
@@ -88,6 +88,10 @@ fn run_check(args: CheckArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
         eprintln!("remote の required_files チェックは未対応です。");
         return Ok(2);
     }
+    if args.remote.is_some() && rules.contains(&Rule::ProtectedFiles) {
+        eprintln!("remote の protected_files チェックは未対応です。");
+        return Ok(2);
+    }
     let config_path = resolve_config_path(None, args.config, cli_config);
     if !config_path.exists() {
         eprintln!(
@@ -125,8 +129,18 @@ fn run_check(args: CheckArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
     } else {
         None
     };
+    let protected_report = if rules.contains(&Rule::ProtectedFiles) {
+        Some(check_protected_files(
+            &root,
+            &loaded.contract.protected_files,
+        )?)
+    } else {
+        None
+    };
 
     let mut summary = summarize_required_files(&report);
+    let protected_summary = summarize_protected_files(&protected_report);
+    add_summary(&mut summary, &protected_summary);
     let branch_summary = repo_contract::summarize_branch_protection(&branch_reports);
     add_summary(&mut summary, &branch_summary);
     let has_error = summary.error > 0 || (strict && summary.warning > 0);
@@ -135,10 +149,19 @@ fn run_check(args: CheckArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
     }
 
     match format {
-        CheckFormat::Human => print_check_human(&branch_reports, report.as_ref(), &summary),
-        CheckFormat::Json => {
-            print_check_json(&branch_reports, report.as_ref(), &summary, !has_error)?
-        }
+        CheckFormat::Human => print_check_human(
+            &branch_reports,
+            report.as_ref(),
+            protected_report.as_ref(),
+            &summary,
+        ),
+        CheckFormat::Json => print_check_json(
+            &branch_reports,
+            report.as_ref(),
+            protected_report.as_ref(),
+            &summary,
+            !has_error,
+        )?,
     }
 
     Ok(if has_error { 1 } else { 0 })
@@ -148,6 +171,10 @@ fn run_diff(args: DiffArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
     let rules = parse_rules(args.rules, cli_config.check_rules.clone())?;
     if args.remote.is_some() && rules.contains(&Rule::RequiredFiles) {
         eprintln!("remote の required_files diff は未対応です。");
+        return Ok(2);
+    }
+    if args.remote.is_some() && rules.contains(&Rule::ProtectedFiles) {
+        eprintln!("remote の protected_files diff は未対応です。");
         return Ok(2);
     }
     let config_path = resolve_config_path(None, args.config, cli_config);
@@ -173,13 +200,20 @@ fn run_diff(args: DiffArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
         .unwrap_or_else(|| PathBuf::from("."));
 
     let mut diffs = Vec::new();
-    let summary = if rules.contains(&Rule::RequiredFiles) {
+    let mut summary = repo_contract::Summary::default();
+    let mut has_summary = false;
+    if rules.contains(&Rule::RequiredFiles) {
         let required_report = check_required_files(&root, &loaded.contract.required_files)?;
         diffs.extend(diff_required_files(&required_report.checks).diffs);
-        Some(required_report.summary)
-    } else {
-        None
-    };
+        add_summary(&mut summary, &required_report.summary);
+        has_summary = true;
+    }
+    if rules.contains(&Rule::ProtectedFiles) {
+        let protected_report = check_protected_files(&root, &loaded.contract.protected_files)?;
+        diffs.extend(diff_protected_files(&protected_report.checks).diffs);
+        add_summary(&mut summary, &protected_report.summary);
+        has_summary = true;
+    }
 
     if rules.contains(&Rule::BranchProtection) {
         let branch_reports =
@@ -187,7 +221,10 @@ fn run_diff(args: DiffArgs, cli_config: &CliConfig) -> anyhow::Result<i32> {
         diffs.extend(diff_branch_protection(&branch_reports));
     }
 
-    let report = repo_contract::DiffReport { diffs, summary };
+    let report = repo_contract::DiffReport {
+        diffs,
+        summary: has_summary.then_some(summary),
+    };
 
     let has_diff = !report.diffs.is_empty();
     match format {
@@ -246,6 +283,7 @@ fn parse_rules(
         vec![
             "required_files".to_string(),
             "branch_protection".to_string(),
+            "protected_files".to_string(),
         ]
     };
     let mut parsed = Vec::new();
@@ -253,6 +291,7 @@ fn parse_rules(
         match rule.as_str() {
             "required_files" => parsed.push(Rule::RequiredFiles),
             "branch_protection" => parsed.push(Rule::BranchProtection),
+            "protected_files" => parsed.push(Rule::ProtectedFiles),
             other => {
                 return Err(ContractError::InvalidConfig(format!(
                     "unknown rule: {other}"

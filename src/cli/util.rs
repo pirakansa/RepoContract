@@ -1,7 +1,7 @@
 use anyhow::{anyhow, Context};
 use repo_contract::{
     check_branch_protection, BranchProtectionReport, CliConfig, Contract, GithubClient,
-    RequiredFilesReport, Summary,
+    ProtectedFilesReport, RequiredFilesReport, Summary,
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -42,6 +42,13 @@ pub(super) fn profile_path_for(config_path: &Path, profile: &str) -> PathBuf {
 }
 
 pub(super) fn summarize_required_files(report: &Option<RequiredFilesReport>) -> Summary {
+    report
+        .as_ref()
+        .map(|report| report.summary.clone())
+        .unwrap_or_default()
+}
+
+pub(super) fn summarize_protected_files(report: &Option<ProtectedFilesReport>) -> Summary {
     report
         .as_ref()
         .map(|report| report.summary.clone())

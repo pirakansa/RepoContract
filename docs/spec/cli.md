@@ -132,6 +132,7 @@ repo-contract check --remote owner/repo
 # 特定ルールのみ検証
 repo-contract check --rules required_files
 repo-contract check --rules branch_protection
+repo-contract check --rules protected_files
 ```
 
 ### 5.2 オプション
@@ -148,6 +149,8 @@ repo-contract check --rules branch_protection
 branch_protection の検証は GitHub API を利用するため、`GITHUB_TOKEN`（または `.contract.toml` の `github.token`）が必要です。
 `--remote` を省略した場合は `GITHUB_REPOSITORY` か `git remote origin` からリポジトリを推測します。
 `required_files` は `--remote` 未対応です。
+`protected_files` は `--remote` 未対応です。
+`protected_files` は `--remote` 未対応です。
 
 ### 5.3 出力例
 
@@ -168,7 +171,11 @@ Required Files
   ✓ .gitignore: Found
   ℹ AGENTS.md: Found (info)
 
-Summary: 1 error, 1 warning, 1 info
+Protected Files
+  ✓ SECURITY.md: Hash matched
+  ✗ LICENSE: Hash mismatch (error)
+
+Summary: 2 error, 1 warning, 1 info
 ```
 
 ```
@@ -194,6 +201,12 @@ $ repo-contract check --format json
       "checks": [
         { "path": "README.md", "exists": true, "severity": "error" },
         { "path": "CONTRIBUTING.md", "exists": false, "severity": "warning" }
+      ]
+    },
+    {
+      "rule": "protected_files",
+      "checks": [
+        { "path": "SECURITY.md", "expected_sha256": "...", "actual_sha256": "...", "matches": true, "severity": "error" }
       ]
     }
   ],
@@ -237,6 +250,7 @@ repo-contract diff --remote owner/repo
 
 # 特定ルールのみ
 repo-contract diff --rules branch_protection
+repo-contract diff --rules protected_files
 ```
 
 ### 6.2 オプション
@@ -265,6 +279,9 @@ Branch Protection [main]
 
 Required Files:
     + CONTRIBUTING.md  (missing, severity: warning)
+
+Protected Files:
+    ~ LICENSE  (hash mismatch, severity: error)
 ```
 
 ```
@@ -286,6 +303,13 @@ $ repo-contract diff --format json
       "path": "CONTRIBUTING.md",
       "type": "missing_file",
       "severity": "warning"
+    },
+    {
+      "rule": "protected_files",
+      "path": "LICENSE",
+      "type": "hash_mismatch",
+      "severity": "error",
+      "expected": "..."
     }
   ]
 }
@@ -404,7 +428,7 @@ format = "human"
 strict = false
 
 [check]
-rules = ["required_files", "branch_protection"]
+rules = ["required_files", "protected_files", "branch_protection"]
 
 [github]
 # GITHUB_TOKEN 環境変数の代わりに設定可能
@@ -522,6 +546,8 @@ warning[W001]: Branch protection drift detected
 |--------|----------|------|
 | `E001` | required_files | 必須ファイルが見つからない |
 | `E002` | required_files | ファイルパターンにマッチするファイルがない |
+| `E003` | protected_files | 変更禁止ファイルが見つからない |
+| `E004` | protected_files | 変更禁止ファイルのハッシュが不一致 |
 | `E010` | branch_protection | ブランチ保護が設定されていない |
 | `E011` | branch_protection | 必須レビュー数が不足 |
 | `E012` | branch_protection | 必須ステータスチェックが不足 |
